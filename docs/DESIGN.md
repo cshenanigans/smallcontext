@@ -122,10 +122,19 @@ main checkout and its linked worktrees still resolve to one name — only the se
 the silos. (`--path-format=absolute` needs git ≥ 2.31; on older git the derivation degrades cleanly to
 the session's working-directory basename instead of emitting an error.)
 
-**The trade-off.** A `session`-mode handoff is per-session: a *different* session on the same worktree
-later cannot resume from it. That is acceptable because the handoff's only job is intra-session
-compaction survival — surviving the flush *within* one run. Cross-session continuity is a separate
-concern, already carried by in-repo plan / progress / charter docs any session can pick up.
+**The trade-off, and the fallback that softens it.** A `session`-mode handoff is keyed per-session, so a
+*different* session cannot look it up: its own slug is new, and the keyed lookup misses by construction.
+That is tolerable because the handoff's primary job is intra-session compaction survival — surviving the
+flush *within* one run — and cross-session continuity is separately carried by in-repo plan / progress /
+charter docs.
+
+But a keyed miss is not a reason to throw the disk state away. In `session` mode the miss is the *common*
+path, not an edge case, and silently degrading to generic "re-read your governing docs" advice is what
+makes these handoffs feel write-only. So on a miss the hook enumerates the repo's other recent handoffs
+(the 5 newest within 14 days, matched on the same common-dir repo basename) and reports each one's age
+and `next_immediate_action`, letting the model pick the one matching the work it was doing. The hook
+still cannot *derive* the right slug — that was never possible — but it can offer the candidates and let
+the reader choose, which costs one `find` and recovers continuity the keyed lookup structurally cannot.
 
 **Why the default stays `repo`.** Switching keys would change every existing install's slug, orphaning
 handoffs mid-run. So the new behavior is opt-in: unset or `SMALLCONTEXT_SLUG_MODE=repo` reproduces the
